@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class Queue — Teacher</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--card);border-radius:16px;padding:14px 16px}
+.stat b{display:block;font-size:34px;line-height:1.05;font-weight:800}
+.stat span{font-size:14px;color:var(--mute)}
+.stat.hot b{color:var(--pink)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.rcard{background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.rcard .top{display:flex;gap:12px;align-items:center}
+.rcard img,.rcard .noimg{width:64px;height:64px;border-radius:8px;flex:none;object-fit:cover;background:var(--line)}
+.rcard h3{font-size:17px;overflow-wrap:anywhere}
+.rcard .a{color:var(--mute);font-size:14px;overflow-wrap:anywhere}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.side-col{display:flex;flex-direction:column;gap:18px}
+.toggle{display:flex;align-items:center;gap:10px;font-weight:600;margin:0 0 10px;font-size:15px}
+.toggle input{width:22px;height:22px;accent-color:var(--blue);flex:none}
+.copyrow{display:flex;gap:8px}
+.ok-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ok);margin-right:6px}
+.bad-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--no);margin-right:6px}
+code{overflow-wrap:anywhere;font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Class Queue</h1>
+      <p>Review song requests, approve what plays, and send it straight to Spotify.</p>
+    </div>
+    <button class="ghost small hidden" id="logout">Sign out</button>
+  </div>
+</header>
+<div class="now"><div class="wrap" id="now">—</div></div>
+
+<main class="wrap">
+  <section id="login" class="hidden" style="max-width:460px">
+    <form class="card" id="loginForm">
+      <h2 class="sec-title" style="margin-bottom:14px">Teacher sign-in</h2>
+      <label for="pw">Password</label>
+      <input type="password" id="pw" autocomplete="current-password">
+      <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button type="submit">Sign in</button><span class="msg err" id="loginMsg" style="margin:0"></span>
+      </div>
+    </form>
+  </section>
+
+  <section id="dash" class="hidden">
+    <div class="stats" id="stats"></div>
+    <div class="grid2">
+      <div>
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="review" aria-selected="true" id="tReview">To review</button>
+          <button role="tab" data-tab="queue" aria-selected="false" id="tQueue">Approved</button>
+          <button role="tab" data-tab="done" aria-selected="false" id="tDone">Sent &amp; rejected</button>
+        </div>
+        <div id="pReview"></div>
+        <div id="pQueue" class="hidden">
+          <div class="acts" style="margin-bottom:8px">
+            <button id="sendAll">Send all to Spotify</button>
+            <span class="msg" style="margin:0">Songs go to the end of your Spotify queue, in this order.</span>
+          </div>
+          <ul class="queue" id="queueList"></ul>
+        </div>
+        <div id="pDone" class="hidden"><ul class="queue" id="doneList"></ul></div>
+      </div>
+
+      <aside class="side-col">
+        <div class="card" id="spCard"></div>
+
+        <div class="card">
+          <h3 style="font-size:19px;margin-bottom:12px">Student link</h3>
+          <div class="copyrow"><input type="text" id="link" readonly aria-label="Student link"><button class="small" id="copyLink">Copy</button></div>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:19px;margin-bottom:12px">Settings</h3>
+          <label class="toggle"><input type="checkbox" id="sOpen"> Accepting requests</label>
+          <label class="toggle"><input type="checkbox" id="sExplicit"> Block explicit songs</label>
+          <label class="toggle"><input type="checkbox" id="sAuto"> Send to Spotify as soon as I approve</label>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px;margin-top:6px">
+            <div><label for="sCode">Class code (optional)</label><input type="text" id="sCode" maxlength="40" placeholder="Leave blank for none"></div>
+            <div><label for="sMax">Songs each</label><select id="sMax"></select></div>
+          </div>
+          <div class="acts" style="margin-top:14px"><button class="small" id="saveSettings">Save code &amp; limit</button><span class="msg" id="setMsg" style="margin:0"></span></div>
+          <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+          <button class="ghost small" id="newRound">Start a new round</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div>
+    <h3 id="mTitle" style="font-size:22px">Start a new round?</h3>
+    <p>This clears every request — waiting, approved, sent and rejected. Songs already in your Spotify queue stay there.</p>
+    <label class="toggle"><input type="checkbox" id="mForget"> Also make students re-enter their names</label>
+    <div class="acts" style="justify-content:flex-end;margin-top:10px">
+      <button class="ghost" id="mCancel">Cancel</button><button class="danger" id="mOk">Clear requests</button>
+    </div>
+  </div>
+</div>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const https = u => typeof u === 'string' && u.startsWith('https://') ? u : '';
+const dur = ms => { const s = Math.round((ms || 0) / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+async function api(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong.'); e.status = r.status; throw e; }
+  return j;
+}
+let toastT;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 4500); }
+
+$('sMax').innerHTML = [1,2,3,4,5,6,7,8,9,10].map(n => `<option value="${n}">${n}</option>`).join('');
+
+let S = null, tab = 'review', devices = null, settingsDirty = false;
+const notes = {};
+
+const SP_MSG = { connected: 'Spotify connected!', denied: 'Spotify sign-in was cancelled.', bad_state: 'Spotify sign-in expired. Try again.', token_failed: 'Spotify sign-in failed. Check the Client ID, secret and redirect URI.', not_configured: 'Add your Spotify Client ID and secret to the server first.' };
+const qp = new URLSearchParams(location.search).get('spotify');
+if (qp) { toast(SP_MSG[qp] || 'Spotify: ' + qp); history.replaceState(null, '', '/teacher'); }
+
+function renderNow() {
+  const np = S?.nowPlaying;
+  if (!S?.spotify.connected) { $('now').textContent = 'Spotify isn\'t connected.'; return; }
+  if (!np) { $('now').textContent = 'Nothing playing. Start Spotify on a device so songs can be queued.'; return; }
+  $('now').innerHTML = `${https(np.image) ? `<img src="${esc(np.image)}" alt="">` : ''}<div>${np.isPlaying ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}<b>${np.isPlaying ? 'Now playing' : 'Paused'}:</b> ${esc(np.title)} · ${esc(np.artists)}</div>`;
+}
+
+function renderSpotify() {
+  const sp = S.spotify;
+  let h = '<h3 style="font-size:19px;margin-bottom:10px">Spotify</h3>';
+  if (!sp.configured) {
+    h += `<p><span class="bad-dot"></span>Not set up. Add <code>SPOTIFY_CLIENT_ID</code> and <code>SPOTIFY_CLIENT_SECRET</code> on the server.</p>
+      <p class="msg">Redirect URI to register in the Spotify dashboard:<br><code>${esc(sp.redirectUri)}</code></p>`;
+  } else if (!sp.connected) {
+    h += `<p><span class="bad-dot"></span>Not connected.</p><a href="/auth/spotify"><button>Connect Spotify</button></a>
+      <p class="msg">Sign in with your Premium account. Redirect URI: <code>${esc(sp.redirectUri)}</code></p>`;
+  } else {
+    h += `<p style="margin:0 0 10px"><span class="ok-dot"></span>Connected${sp.user ? ' as <b>' + esc(sp.user) + '</b>' : ''}</p>
+      <label for="dev">Play on</label>
+      <div class="copyrow"><select id="dev"><option value="">Whatever device is active</option>${(devices || []).map(d => `<option value="${esc(d.id)}" ${S.settings.deviceId === d.id ? 'selected' : ''}>${esc(d.name)}${d.active ? ' (active)' : ''}</option>`).join('')}
+      ${S.settings.deviceId && !(devices || []).some(d => d.id === S.settings.deviceId) ? `<option value="${esc(S.settings.deviceId)}" selected>Saved device (offline)</option>` : ''}</select>
+      <button class="ghost small" id="refreshDev">Refresh</button></div>
+      <p class="msg">Spotify must be open on that device. Queueing works best when something is already playing.</p>
+      <button class="ghost small" id="disconnect" style="margin-top:8px">Disconnect Spotify</button>`;
+  }
+  const keepFocus = $('spCard').contains(document.activeElement);
+  if (!keepFocus) $('spCard').innerHTML = h;
+}
+
+function renderSettings() {
+  const st = S.settings;
+  $('sOpen').checked = st.open; $('sExplicit').checked = st.blockExplicit; $('sAuto').checked = st.autoQueue;
+  if (!settingsDirty && document.activeElement !== $('sCode') && document.activeElement !== $('sMax')) { $('sCode').value = st.classCode; $('sMax').value = String(st.max); }
+  if (document.activeElement !== $('link')) $('link').value = S.studentLink;
+}
+
+function card(r) {
+  return `<div class="rcard"><div class="top">${https(r.image) ? `<img src="${esc(r.image)}" alt="">` : '<div class="noimg"></div>'}
+    <div><h3>${r.explicit ? '<span class="e" title="Explicit">E</span>' : ''}${esc(r.title)}</h3><div class="a">${esc(r.artists)} · ${dur(r.durationMs)}</div></div></div>
+    <div class="a">Picked by <b style="color:var(--ink)">${esc(r.name)}</b></div>
+    ${https(r.url) ? `<div><a class="msg" style="margin:0" href="${esc(r.url)}" target="_blank" rel="noopener">Listen in Spotify ↗</a></div>` : ''}
+    <div><label for="n-${esc(r.id)}" style="font-size:13px">Note to student (optional)</label>
+    <input type="text" id="n-${esc(r.id)}" data-note="${esc(r.id)}" value="${esc(notes[r.id] || '')}" maxlength="140" placeholder="e.g. Pick the clean version"></div>
+    <div class="acts"><button class="ok small" data-act="approve" data-id="${esc(r.id)}">Approve</button><button class="no small" data-act="reject" data-id="${esc(r.id)}">Reject</button></div></div>`;
+}
+const line = (r, acts) => `<li class="track">${https(r.image) ? `<img src="${esc(r.image)}" alt="">` : '<div class="noimg"></div>'}
+  <div class="info"><div class="t">${r.explicit ? '<span class="e">E</span>' : ''}${esc(r.title)}</div><div class="a">${esc(r.artists)} · ${esc(r.name)}${r.note ? ' · “' + esc(r.note) + '”' : ''}</div></div>
+  <div class="side">${acts}</div></li>`;
+
+function render() {
+  if (!S) return;
+  renderNow(); renderSpotify(); renderSettings();
+  const R = S.requests;
+  const pending = R.filter(r => r.status === 'pending').sort((a, b) => a.createdAt - b.createdAt);
+  const approved = R.filter(r => r.status === 'approved').sort((a, b) => a.pos - b.pos);
+  const done = R.filter(r => r.status === 'queued' || r.status === 'rejected').sort((a, b) => (b.queuedAt || b.createdAt) - (a.queuedAt || a.createdAt));
+  $('stats').innerHTML = [['To review', pending.length, pending.length ? 'hot' : ''], ['Approved', approved.length, ''], ['Sent to Spotify', R.filter(r => r.status === 'queued').length, ''], ['Students', S.students, '']]
+    .map(([l, n, c]) => `<div class="stat ${c}"><b>${n}</b><span>${l}</span></div>`).join('');
+  $('tReview').textContent = `To review (${pending.length})`;
+  $('tQueue').textContent = `Approved (${approved.length})`;
+
+  const typing = $('pReview').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+  if (!typing) $('pReview').innerHTML = pending.length ? `<div class="cards">${pending.map(card).join('')}</div>` : '<p class="empty-note">No requests waiting. They show up here as students pick songs.</p>';
+
+  $('sendAll').disabled = !approved.length || !S.spotify.connected;
+  $('queueList').innerHTML = approved.length ? approved.map((r, i) => line(r, `
+      <button class="ghost small" data-move="up" data-id="${esc(r.id)}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+      <button class="ghost small" data-move="down" data-id="${esc(r.id)}" ${i === approved.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+      <button class="small" data-act="queue" data-id="${esc(r.id)}" ${S.spotify.connected ? '' : 'disabled'}>Send to Spotify</button>
+      <button class="ghost small" data-act="reopen" data-id="${esc(r.id)}">Undo</button>`)).join('')
+    : '<li class="empty-note">Nothing approved and waiting.</li>';
+
+  $('doneList').innerHTML = done.length ? done.map(r => line(r, `<span class="chip ${r.status}">${r.status === 'queued' ? 'Sent' : 'Rejected'}</span>
+      ${r.status === 'rejected' ? `<button class="ghost small" data-act="reopen" data-id="${esc(r.id)}">Review again</button>` : ''}
+      <button class="ghost small" data-act="remove" data-id="${esc(r.id)}">Delete</button>`)).join('')
+    : '<li class="empty-note">Nothing here yet.</li>';
+}
+
+async function load() {
+  try {
+    S = await api('/api/teacher/state');
+    $('login').classList.add('hidden'); $('dash').classList.remove('hidden'); $('logout').classList.remove('hidden');
+    if (S.spotify.connected && devices === null) loadDevices();
+    render();
+  } catch (e) {
+    if (e.status === 401) { S = null; $('dash').classList.add('hidden'); $('login').classList.remove('hidden'); $('logout').classList.add('hidden'); $('now').textContent = '—'; }
+    else $('now').textContent = 'Can\'t reach the server. Retrying…';
+  }
+}
+async function loadDevices() {
+  devices = [];
+  try { devices = (await api('/api/teacher/devices')).devices; } catch (e) { toast(e.message); }
+  render();
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('loginMsg').textContent = '';
+  try { await api('/api/teacher/login', { method: 'POST', body: { password: $('pw').value } }); $('pw').value = ''; await load(); }
+  catch (err) { $('loginMsg').textContent = err.message; }
+});
+$('logout').addEventListener('click', async () => { await api('/api/teacher/logout', { method: 'POST' }).catch(() => {}); load(); });
+
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+  $('pReview').classList.toggle('hidden', tab !== 'review');
+  $('pQueue').classList.toggle('hidden', tab !== 'queue');
+  $('pDone').classList.toggle('hidden', tab !== 'done');
+}));
+
+document.addEventListener('input', e => { const k = e.target.dataset?.note; if (k) notes[k] = e.target.value; });
+document.addEventListener('focusout', () => setTimeout(() => { if (S) render(); }, 0));
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act],[data-move]');
+  if (b) {
+    b.disabled = true;
+    try {
+      if (b.dataset.move) await api('/api/teacher/move', { method: 'POST', body: { id: b.dataset.id, dir: b.dataset.move } });
+      else {
+        const j = await api('/api/teacher/requests/' + encodeURIComponent(b.dataset.id), { method: 'POST', body: { action: b.dataset.act, note: notes[b.dataset.id] || '' } });
+        delete notes[b.dataset.id];
+        if (j.warning) toast(j.warning);
+        else if (b.dataset.act === 'queue') toast('Added to your Spotify queue.');
+        else if (b.dataset.act === 'approve' && S.settings.autoQueue) toast('Approved and sent to Spotify.');
+      }
+    } catch (err) { toast(err.message); }
+    await load();
+    return;
+  }
+  if (e.target.id === 'refreshDev') { devices = null; loadDevices(); }
+  if (e.target.id === 'disconnect') { await api('/api/teacher/spotify/disconnect', { method: 'POST' }).catch(() => {}); devices = null; load(); }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id === 'dev') { await saveSettings({ deviceId: e.target.value }); }
+});
+
+async function saveSettings(body) {
+  try { await api('/api/teacher/settings', { method: 'POST', body }); await load(); return true; }
+  catch (err) { toast(err.message); return false; }
+}
+$('sOpen').addEventListener('change', e => saveSettings({ open: e.target.checked }));
+$('sExplicit').addEventListener('change', e => saveSettings({ blockExplicit: e.target.checked }));
+$('sAuto').addEventListener('change', e => saveSettings({ autoQueue: e.target.checked }));
+$('sCode').addEventListener('input', () => { settingsDirty = true; });
+$('sMax').addEventListener('change', () => { settingsDirty = true; });
+$('saveSettings').addEventListener('click', async () => {
+  if (await saveSettings({ classCode: $('sCode').value, max: $('sMax').value })) { settingsDirty = false; $('setMsg').textContent = 'Saved.'; setTimeout(() => $('setMsg').textContent = '', 2500); render(); }
+});
+$('copyLink').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('link').value); toast('Student link copied.'); }
+  catch (e) { $('link').select(); toast('Press Ctrl+C (or ⌘C) to copy.'); }
+});
+$('sendAll').addEventListener('click', async () => {
+  $('sendAll').disabled = true;
+  try { const j = await api('/api/teacher/queue-all', { method: 'POST' }); toast(`Sent ${j.sent} song${j.sent === 1 ? '' : 's'} to Spotify.`); }
+  catch (err) { toast(err.message); }
+  await load();
+});
+
+$('newRound').addEventListener('click', () => { $('mForget').checked = false; $('modal').classList.remove('hidden'); $('mCancel').focus(); });
+$('mCancel').addEventListener('click', () => $('modal').classList.add('hidden'));
+$('modal').addEventListener('keydown', e => { if (e.key === 'Escape') $('modal').classList.add('hidden'); });
+$('mOk').addEventListener('click', async () => {
+  try { await api('/api/teacher/new-round', { method: 'POST', body: { forgetStudents: $('mForget').checked } }); toast('New round started.'); }
+  catch (err) { toast(err.message); }
+  $('modal').classList.add('hidden'); load();
+});
+
+load();
+setInterval(() => { if (!document.hidden && $('modal').classList.contains('hidden')) load(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+}
+</script>
+</body>
+</html>

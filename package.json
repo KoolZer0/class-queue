@@ -1,0 +1,16 @@
+{
+  "name": "class-queue",
+  "version": "1.0.0",
+  "description": "Classroom song requests for Spotify: students pick up to 3 songs, the teacher approves them and sends them to the Spotify queue.",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

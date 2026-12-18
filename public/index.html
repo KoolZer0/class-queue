@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class Queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Class Queue</h1>
+      <p id="tagline">Search for a song, pick up to 3, and your teacher approves what plays.</p>
+    </div>
+    <span id="hello" style="font-weight:600"></span>
+  </div>
+</header>
+<div class="now"><div class="wrap" id="now">Loading…</div></div>
+
+<main class="wrap">
+  <!-- join -->
+  <section id="join" class="hidden" style="max-width:520px">
+    <form class="card" id="joinForm" novalidate>
+      <h2 class="sec-title" style="margin-bottom:14px">Join the class</h2>
+      <label for="jName">Your name</label>
+      <input type="text" id="jName" maxlength="40" autocomplete="off" placeholder="First name and last initial">
+      <div id="codeBox" class="hidden" style="margin-top:14px">
+        <label for="jCode">Class code</label>
+        <input type="text" id="jCode" maxlength="40" autocomplete="off">
+      </div>
+      <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button type="submit">Join</button><span class="msg err" id="joinMsg" style="margin:0" role="status"></span>
+      </div>
+    </form>
+  </section>
+
+  <!-- main -->
+  <section id="app" class="hidden">
+    <div class="grid2">
+      <div>
+        <h2 class="sec-title">Your songs</h2>
+        <p class="msg" id="slotCount"></p>
+        <div class="slots" id="slots"></div>
+
+        <div class="card">
+          <h3 style="font-size:20px;margin-bottom:12px">Find a song</h3>
+          <form id="searchForm" style="display:flex;gap:10px" role="search">
+            <label for="q" class="hidden">Search Spotify</label>
+            <input type="search" id="q" placeholder="Song or artist" autocomplete="off" maxlength="100">
+            <button type="submit" id="searchBtn">Search</button>
+          </form>
+          <p class="msg" id="searchMsg" role="status"></p>
+          <div id="results"></div>
+        </div>
+      </div>
+      <aside>
+        <h2 class="sec-title">Up next</h2>
+        <p class="msg">Approved songs, in play order.</p>
+        <ul class="queue" id="upNext"></ul>
+        <div id="sentBox" class="hidden" style="margin-top:22px">
+          <h3 style="font-size:18px">Sent to Spotify</h3>
+          <ul class="queue" id="sent"></ul>
+        </div>
+        <p class="msg" style="margin-top:24px"><button class="ghost small" id="rename">Change my name</button></p>
+      </aside>
+    </div>
+  </section>
+</main>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const https = u => typeof u === 'string' && u.startsWith('https://') ? u : '';
+const dur = ms => { const s = Math.round((ms || 0) / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+async function api(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong.'); e.status = r.status; throw e; }
+  return j;
+}
+let toastT;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 3500); }
+
+let state = null, results = [], forcingJoin = false;
+const LABEL = { pending: 'Waiting for review', approved: 'Approved', queued: 'Sent to Spotify', rejected: 'Not approved' };
+
+function renderNow(np, ready) {
+  if (!ready) { $('now').textContent = 'Spotify isn\'t connected yet. Your teacher needs to connect it.'; return; }
+  if (!np) { $('now').textContent = 'Nothing playing right now.'; return; }
+  $('now').innerHTML = `${https(np.image) ? `<img src="${esc(np.image)}" alt="">` : ''}
+    <div>${np.isPlaying ? '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}<b>${np.isPlaying ? 'Now playing' : 'Paused'}:</b> ${esc(np.title)} · ${esc(np.artists)}</div>`;
+}
+
+function render() {
+  if (!state) return;
+  const joined = !!state.me && !forcingJoin;
+  $('join').classList.toggle('hidden', joined);
+  $('app').classList.toggle('hidden', !joined);
+  $('codeBox').classList.toggle('hidden', !state.settings.needsCode);
+  $('hello').textContent = state.me ? 'Hi, ' + state.me.name : '';
+  renderNow(state.nowPlaying, state.spotifyReady);
+  if (!joined) return;
+
+  const max = state.settings.max;
+  const active = state.mine.filter(r => r.status === 'pending' || r.status === 'approved');
+  const done = state.mine.filter(r => r.status === 'queued' || r.status === 'rejected').slice(-6).reverse();
+  let html = '';
+  for (let i = 0; i < max; i++) {
+    const r = active[i];
+    if (!r) { html += `<div class="slot empty"><div class="disc">${i + 1}</div><div>Open slot</div></div>`; continue; }
+    html += `<div class="slot">${https(r.image) ? `<img src="${esc(r.image)}" alt="">` : '<div class="art"></div>'}
+      <h3>${r.explicit ? '<span class="e" title="Explicit">E</span>' : ''}${esc(r.title)}</h3><div class="a">${esc(r.artists)}</div>
+      <div><span class="chip ${r.status}">${LABEL[r.status]}</span></div>
+      ${r.note ? `<div class="note">Teacher: ${esc(r.note)}</div>` : ''}
+      <div class="row">${r.status === 'pending' ? `<button class="ghost small" data-rm="${esc(r.id)}">Remove</button>` : ''}</div></div>`;
+  }
+  if (done.length) html += `<div style="grid-column:1/-1"><h3 style="font-size:16px;margin-top:6px">Earlier</h3>${done.map(r => `
+    <div class="track"><div class="info"><div class="t">${esc(r.title)}</div><div class="a">${esc(r.artists)}${r.note ? ' · Teacher: ' + esc(r.note) : ''}</div></div>
+    <div class="side"><span class="chip ${r.status}">${LABEL[r.status]}</span>${r.status === 'rejected' ? `<button class="ghost small" data-rm="${esc(r.id)}">Clear</button>` : ''}</div></div>`).join('')}</div>`;
+  $('slots').innerHTML = html;
+
+  const full = active.length >= max;
+  $('slotCount').textContent = !state.settings.open ? 'Requests are closed right now.'
+    : full ? `All ${max} slots are full. A slot frees up when your song is sent to Spotify or not approved.`
+    : `${active.length} of ${max} slots used.`;
+
+  const { approved, queued } = state.upNext;
+  $('upNext').innerHTML = approved.length ? approved.map(row).join('') : '<li class="empty-note">Nothing approved yet.</li>';
+  $('sentBox').classList.toggle('hidden', !queued.length);
+  $('sent').innerHTML = queued.map(row).join('');
+  renderResults();
+}
+const row = r => `<li class="track">${https(r.image) ? `<img src="${esc(r.image)}" alt="">` : '<div class="noimg"></div>'}
+  <div class="info"><div class="t">${esc(r.title)}</div><div class="a">${esc(r.artists)} · ${esc(r.name)}</div></div></li>`;
+
+function renderResults() {
+  if (!state) return;
+  const st = state.settings;
+  const active = state.mine.filter(r => r.status === 'pending' || r.status === 'approved').length;
+  const taken = new Set([...state.upNext.approved, ...state.mine.filter(r => r.status === 'pending')].map(r => r.title + '|' + r.artists));
+  $('results').innerHTML = results.map((t, i) => {
+    let btn;
+    if (st.blockExplicit && t.explicit) btn = '<span class="msg" style="margin:0">Explicit — not allowed</span>';
+    else if (taken.has(t.title + '|' + t.artists)) btn = '<span class="msg" style="margin:0">Already picked</span>';
+    else btn = `<button class="small" data-pick="${i}" ${!st.open || active >= st.max ? 'disabled' : ''}>Request</button>`;
+    return `<div class="track">${https(t.image) ? `<img src="${esc(t.image)}" alt="">` : '<div class="noimg"></div>'}
+      <div class="info"><div class="t">${t.explicit ? '<span class="e" title="Explicit">E</span>' : ''}${esc(t.title)}</div>
+      <div class="a">${esc(t.artists)} · ${dur(t.durationMs)}</div></div>
+      <div class="side">${https(t.url) ? `<a class="msg" style="margin:0" href="${esc(t.url)}" target="_blank" rel="noopener">Listen</a>` : ''}${btn}</div></div>`;
+  }).join('');
+}
+
+async function load() {
+  try { state = await api('/api/state'); render(); }
+  catch (e) { $('now').textContent = 'Can\'t reach the class queue right now. Retrying…'; }
+}
+
+$('joinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('joinMsg').textContent = '';
+  try {
+    await api('/api/join', { method: 'POST', body: { name: $('jName').value, code: $('jCode').value } });
+    forcingJoin = false; await load();
+  } catch (err) { $('joinMsg').textContent = err.message; }
+});
+$('rename').addEventListener('click', () => { forcingJoin = true; $('jName').value = state?.me?.name || ''; render(); $('jName').focus(); });
+
+$('searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (q.length < 2) { $('searchMsg').textContent = 'Type at least 2 letters.'; return; }
+  $('searchBtn').disabled = true; $('searchMsg').textContent = 'Searching…';
+  try {
+    const j = await api('/api/search?q=' + encodeURIComponent(q));
+    results = j.tracks;
+    $('searchMsg').textContent = results.length ? '' : 'No songs found. Try different words.';
+    renderResults();
+  } catch (err) {
+    if (err.status === 401) { await load(); }
+    $('searchMsg').textContent = err.message;
+  } finally { $('searchBtn').disabled = false; }
+});
+
+document.addEventListener('click', async e => {
+  const pick = e.target.closest('[data-pick]');
+  const rm = e.target.closest('[data-rm]');
+  if (pick) {
+    const t = results[+pick.dataset.pick]; if (!t) return;
+    pick.disabled = true;
+    try { await api('/api/requests', { method: 'POST', body: { trackId: t.trackId } }); toast('Requested “' + t.title + '”'); await load(); }
+    catch (err) { toast(err.message); pick.disabled = false; }
+  } else if (rm) {
+    rm.disabled = true;
+    try { await api('/api/requests/' + encodeURIComponent(rm.dataset.rm), { method: 'DELETE' }); await load(); }
+    catch (err) { toast(err.message); rm.disabled = false; }
+  }
+});
+
+load();
+setInterval(() => { if (!document.hidden) load(); }, 6000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+}
+</script>
+</body>
+</html>
